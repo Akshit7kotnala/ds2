@@ -1,0 +1,148 @@
+Search.java
+**********
+package remotes;
+
+import java.rmi.*;
+
+public interface Search extends Remote {
+
+    String query(String user, String pass)
+            throws RemoteException;
+
+}
+===============
+
+
+SearchQuery.java
+*********
+package remotes;
+
+import java.rmi.*;
+import java.rmi.server.*;
+import java.util.HashMap;
+
+public class SearchQuery extends UnicastRemoteObject
+implements Search {
+
+    public SearchQuery() throws RemoteException {
+        super();
+    }
+
+    public String query(String user, String pass)
+    throws RemoteException {
+
+        HashMap<String,String> users =
+        new HashMap<>();
+
+        users.put("admin","123");
+        users.put("pari","pari123");
+
+        // Check username exists or not
+        if(!users.containsKey(user)) {
+            return "Username not found";
+        }
+
+        // Username exists but password wrong
+        if(!users.get(user).equals(pass)) {
+            return "Incorrect password";
+        }
+
+        // Both correct
+        return "Welcome " + user;
+    }
+}
+=============
+
+SERVER
+
+SearchServer.java
+**********
+
+package server;
+
+import java.rmi.*;
+import java.rmi.registry.*;
+
+import remotes.*;
+
+public class SearchServer {
+
+    public static void main(String[] args) {
+
+        try {
+
+            Search obj = new SearchQuery();
+
+            LocateRegistry.createRegistry(1099);
+
+            Naming.rebind(
+                    "rmi://localhost:1099/LOGIN",
+                    obj);
+
+            System.out.println("Server Ready");
+
+        }
+
+        catch(Exception e) {
+
+            System.out.println(e);
+
+        }
+    }
+}
+
+=========
+
+ClientRequest.java
+******
+package client;
+
+import java.rmi.*;
+import java.util.Scanner;
+
+import remotes.Search;
+
+public class ClientRequest {
+
+    public static void main(String[] args) {
+
+        try {
+
+            Scanner sc = new Scanner(System.in);
+
+            System.out.print("Enter Username: ");
+            String user = sc.nextLine();
+
+            System.out.print("Enter Password: ");
+            String pass = sc.nextLine();
+
+            Search obj = (Search)
+                    Naming.lookup(
+                    "rmi://localhost:1099/LOGIN");
+
+            String result = obj.query(user, pass);
+
+            System.out.println(result);
+
+            sc.close();
+
+        }
+
+        catch(Exception e) {
+
+            System.out.println(e);
+
+        }
+    }
+}
+
+========
+
+COMMAND:
+
+javac remotes\*.java server\*.java client\*.java
+
+java server.SearchServer
+
+java client.ClientRequest
+

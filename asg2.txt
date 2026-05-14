@@ -1,0 +1,192 @@
+Calculator.idl
+***************
+module calculator_module {
+    interface Calculator {
+        long add(in long a, in long b);
+        long subtract(in long a, in long b);
+        long multiply(in long a, in long b);
+        long divide(in long a, in long b);
+        void shutdown();
+    };
+};
+
+COMMAND :  
+idlj -fall Calculator.idl
+
+========
+
+SERVER FOLDER:
+
+CalculatorImpl.java
+****************
+
+package server;
+
+import org.omg.CORBA.ORB;
+import calculator_module.CalculatorPOA;
+
+public class CalculatorImpl extends CalculatorPOA {
+
+    ORB orb;
+
+    public void setORB(ORB o) {
+        orb = o;
+    }
+
+    public int add(int a,int b) {
+        return a+b;
+    }
+
+    public int subtract(int a,int b) {
+        return a-b;
+    }
+
+    public int multiply(int a,int b) {
+        return a*b;
+    }
+
+    public int divide(int a,int b) {
+        if(b==0) {
+            System.out.println("Divide by zero not possible");
+            return 0;
+        }
+        return a/b;
+    }
+
+    public void shutdown() {
+        orb.shutdown(false);
+    }
+}
+
+===================
+
+CalculatorServer.java
+*****************
+package server;
+
+import org.omg.CORBA.*;
+import org.omg.CosNaming.*;
+import org.omg.PortableServer.*;
+
+import calculator_module.*;
+
+public class CalculatorServer {
+
+    public static void main(String args[]) {
+
+        try {
+            ORB orb = ORB.init(args,null);
+
+            POA rootpoa = (POA) orb.resolve_initial_references("RootPOA");
+            rootpoa.the_POAManager().activate();
+
+            CalculatorImpl obj = new CalculatorImpl();
+            obj.setORB(orb);
+
+            org.omg.CORBA.Object ref = rootpoa.servant_to_reference(obj);
+            Calculator href = CalculatorHelper.narrow(ref);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            ncRef.rebind(ncRef.to_name("Calculator"), href);
+
+            System.out.println("Server Ready");
+            orb.run();
+
+        } catch(Exception e) {
+            System.out.println(e);
+        }
+    }
+}
+
+=============
+CLIENT FOLDER
+
+CalculatorClient.java
+***************
+
+package client;
+
+import java.util.Scanner;
+import org.omg.CORBA.*;
+import org.omg.CosNaming.*;
+import calculator_module.*;
+
+public class CalculatorClient {
+
+    public static void main(String args[]) {
+
+        try {
+            ORB orb = ORB.init(args,null);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            Calculator obj = CalculatorHelper.narrow(ncRef.resolve_str("Calculator"));
+
+            Scanner sc = new Scanner(System.in);
+
+            while(true) {
+                System.out.println("\n1.Add");
+                System.out.println("2.Subtract");
+                System.out.println("3.Multiply");
+                System.out.println("4.Divide");
+                System.out.println("5.Exit");
+
+                System.out.print("Choice: ");
+                int ch = sc.nextInt();
+
+                if(ch==5)
+                    break;
+
+                System.out.print("Enter first number: ");
+                int a = sc.nextInt();
+
+                System.out.print("Enter second number: ");
+                int b = sc.nextInt();
+
+                switch(ch) {
+                    case 1:
+                        System.out.println("Result = "+obj.add(a,b));
+                        break;
+                    case 2:
+                        System.out.println("Result = "+obj.subtract(a,b));
+                        break;
+                    case 3:
+                        System.out.println("Result = "+obj.multiply(a,b));
+                        break;
+                    case 4:
+                        // NEW FIX: Check for zero here on the client side
+                        if (b == 0) {
+                            System.out.println("Result = Infinity (Divide by zero not possible)");
+                        } else {
+                            System.out.println("Result = "+obj.divide(a,b));
+                        }
+                        break;
+                    default:
+                        System.out.println("Invalid Choice");
+                }
+            }
+        } catch(Exception e) {
+            System.out.println(e);
+        }
+    }
+}
+
+************
+
+COMMANDS:
+
+idlj -fall Calculator.idl
+
+javac calculator_module\*.java server\*.java client\*.java
+
+terminal 1:
+orbd -ORBInitialPort 1050 -ORBInitialHost localhost
+
+terminal 2:
+java server.CalculatorServer -ORBInitialPort 1050 -ORBInitialHost localhost
+
+terminal 3:
+java client.CalculatorClient -ORBInitialPort 1050 -ORBInitialHost localhost

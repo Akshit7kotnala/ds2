@@ -1,0 +1,209 @@
+client.py
+***********
+import socket
+import time
+import json
+
+SERVER_IP = "127.0.0.1"
+PORT = 5000
+
+
+def get_local_time():
+
+    return int(time.time() * 1000)
+
+
+def format_time(ms):
+
+    return time.strftime("%d-%m-%Y %H:%M:%S",
+                         time.localtime(ms / 1000))
+
+
+def main():
+
+    client_socket = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM
+    )
+
+    client_socket.connect((SERVER_IP, PORT))
+
+    print(f"\nConnected to {SERVER_IP}:{PORT}")
+
+    client_time = get_local_time()
+
+    print(f"Initial Client Time : {format_time(client_time)}")
+
+    while True:
+
+        response = json.loads(
+            client_socket.recv(1024).decode()
+        )
+
+        if response["operation"] == "time_req":
+
+            data = {
+                "client_time": client_time
+            }
+
+            client_socket.send(
+                json.dumps(data).encode()
+            )
+
+        elif response["operation"] == "time_adj":
+
+            adjustment = int(response["adjusted_time"])
+
+            print(f"\nAdjustment Received : {adjustment} ms")
+
+            client_time += adjustment
+
+            print(f"Adjusted Time : {format_time(client_time)}")
+
+            break
+
+    client_socket.close()
+
+
+if __name__ == "__main__":
+
+    main()
+=========================
+
+server.py
+**********
+import socket
+import time
+import json
+
+SERVER_IP = "127.0.0.1"
+PORT = 5000
+
+
+def get_local_time():
+
+    return int(time.time() * 1000)
+
+
+def format_time(ms):
+
+    return time.strftime("%d-%m-%Y %H:%M:%S",
+                         time.localtime(ms / 1000))
+
+
+def synchronize(clients, server_time):
+
+    client_times = []
+
+    for client_socket in clients:
+
+        request = {
+            "operation": "time_req"
+        }
+
+        client_socket.send(json.dumps(request).encode())
+
+        response = json.loads(
+            client_socket.recv(1024).decode()
+        )
+
+        client_time = int(response["client_time"])
+
+        client_times.append(client_time)
+
+        print(f"\nClient Time : {format_time(client_time)}")
+
+    avg_time = (
+        server_time + sum(client_times)
+    ) // (len(client_times) + 1)
+
+    print(f"\nSynchronized Time : {format_time(avg_time)}")
+
+    for i, client_socket in enumerate(clients):
+
+        adjustment = avg_time - client_times[i]
+
+        message = {
+            "operation": "time_adj",
+            "adjusted_time": adjustment
+        }
+
+        client_socket.send(json.dumps(message).encode())
+
+        print(f"Adjustment sent : {adjustment} ms")
+
+
+def main():
+
+    server_socket = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM
+    )
+
+    server_socket.bind((SERVER_IP, PORT))
+
+    server_socket.listen(5)
+
+    print(f"\nServer started at {SERVER_IP}:{PORT}")
+
+    server_time = get_local_time()
+
+    print(f"Server Time : {format_time(server_time)}")
+
+    clients = []
+
+    while True:
+
+        print("\n===== MENU =====")
+        print("1. Add Client")
+        print("2. Synchronize Clocks")
+        print("3. Exit")
+
+        ch = int(input("Enter choice : "))
+
+        if ch == 1:
+
+            print("\nWaiting for client connection...")
+
+            client_socket, address = server_socket.accept()
+
+            print(f"Connected with {address}")
+
+            clients.append(client_socket)
+
+        elif ch == 2:
+
+            if len(clients) == 0:
+
+                print("No clients connected")
+
+            else:
+
+                synchronize(clients, server_time)
+
+        elif ch == 3:
+
+            print("Closing server...")
+
+            break
+
+        else:
+
+            print("Invalid choice")
+
+    for client in clients:
+
+        client.close()
+
+    server_socket.close()
+
+
+if __name__ == "__main__":
+
+    main()
+
+COMMANDS:
+
+python client.py
+
+python server.py
