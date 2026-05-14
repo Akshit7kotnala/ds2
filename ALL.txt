@@ -1,0 +1,1358 @@
+Search.java
+**********
+package remotes;
+
+import java.rmi.*;
+
+public interface Search extends Remote {
+
+    String query(String user, String pass)
+            throws RemoteException;
+
+}
+===============
+
+
+SearchQuery.java
+*********
+package remotes;
+
+import java.rmi.*;
+import java.rmi.server.*;
+import java.util.HashMap;
+
+public class SearchQuery extends UnicastRemoteObject
+implements Search {
+
+    public SearchQuery() throws RemoteException {
+        super();
+    }
+
+    public String query(String user, String pass)
+    throws RemoteException {
+
+        HashMap<String,String> users =
+        new HashMap<>();
+
+        users.put("admin","123");
+        users.put("pari","pari123");
+
+        // Check username exists or not
+        if(!users.containsKey(user)) {
+            return "Username not found";
+        }
+
+        // Username exists but password wrong
+        if(!users.get(user).equals(pass)) {
+            return "Incorrect password";
+        }
+
+        // Both correct
+        return "Welcome " + user;
+    }
+}
+=============
+
+SERVER
+
+SearchServer.java
+**********
+
+package server;
+
+import java.rmi.*;
+import java.rmi.registry.*;
+
+import remotes.*;
+
+public class SearchServer {
+
+    public static void main(String[] args) {
+
+        try {
+
+            Search obj = new SearchQuery();
+
+            LocateRegistry.createRegistry(1099);
+
+            Naming.rebind(
+                    "rmi://localhost:1099/LOGIN",
+                    obj);
+
+            System.out.println("Server Ready");
+
+        }
+
+        catch(Exception e) {
+
+            System.out.println(e);
+
+        }
+    }
+}
+
+=========
+
+ClientRequest.java
+******
+package client;
+
+import java.rmi.*;
+import java.util.Scanner;
+
+import remotes.Search;
+
+public class ClientRequest {
+
+    public static void main(String[] args) {
+
+        try {
+
+            Scanner sc = new Scanner(System.in);
+
+            System.out.print("Enter Username: ");
+            String user = sc.nextLine();
+
+            System.out.print("Enter Password: ");
+            String pass = sc.nextLine();
+
+            Search obj = (Search)
+                    Naming.lookup(
+                    "rmi://localhost:1099/LOGIN");
+
+            String result = obj.query(user, pass);
+
+            System.out.println(result);
+
+            sc.close();
+
+        }
+
+        catch(Exception e) {
+
+            System.out.println(e);
+
+        }
+    }
+}
+
+========
+
+COMMAND:
+
+javac remotes\*.java server\*.java client\*.java
+
+java server.SearchServer
+
+java client.ClientRequest
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Calculator.idl
+***************
+module calculator_module {
+    interface Calculator {
+        long add(in long a, in long b);
+        long subtract(in long a, in long b);
+        long multiply(in long a, in long b);
+        long divide(in long a, in long b);
+        void shutdown();
+    };
+};
+
+COMMAND :  
+idlj -fall Calculator.idl
+
+========
+
+SERVER FOLDER:
+
+CalculatorImpl.java
+****************
+
+package server;
+
+import org.omg.CORBA.ORB;
+import calculator_module.CalculatorPOA;
+
+public class CalculatorImpl extends CalculatorPOA {
+
+    ORB orb;
+
+    public void setORB(ORB o) {
+        orb = o;
+    }
+
+    public int add(int a,int b) {
+        return a+b;
+    }
+
+    public int subtract(int a,int b) {
+        return a-b;
+    }
+
+    public int multiply(int a,int b) {
+        return a*b;
+    }
+
+    public int divide(int a,int b) {
+        if(b==0) {
+            System.out.println("Divide by zero not possible");
+            return 0;
+        }
+        return a/b;
+    }
+
+    public void shutdown() {
+        orb.shutdown(false);
+    }
+}
+
+===================
+
+CalculatorServer.java
+*****************
+package server;
+
+import org.omg.CORBA.*;
+import org.omg.CosNaming.*;
+import org.omg.PortableServer.*;
+
+import calculator_module.*;
+
+public class CalculatorServer {
+
+    public static void main(String args[]) {
+
+        try {
+            ORB orb = ORB.init(args,null);
+
+            POA rootpoa = (POA) orb.resolve_initial_references("RootPOA");
+            rootpoa.the_POAManager().activate();
+
+            CalculatorImpl obj = new CalculatorImpl();
+            obj.setORB(orb);
+
+            org.omg.CORBA.Object ref = rootpoa.servant_to_reference(obj);
+            Calculator href = CalculatorHelper.narrow(ref);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            ncRef.rebind(ncRef.to_name("Calculator"), href);
+
+            System.out.println("Server Ready");
+            orb.run();
+
+        } catch(Exception e) {
+            System.out.println(e);
+        }
+    }
+}
+
+=============
+CLIENT FOLDER
+
+CalculatorClient.java
+***************
+
+package client;
+
+import java.util.Scanner;
+import org.omg.CORBA.*;
+import org.omg.CosNaming.*;
+import calculator_module.*;
+
+public class CalculatorClient {
+
+    public static void main(String args[]) {
+
+        try {
+            ORB orb = ORB.init(args,null);
+
+            org.omg.CORBA.Object objRef = orb.resolve_initial_references("NameService");
+            NamingContextExt ncRef = NamingContextExtHelper.narrow(objRef);
+
+            Calculator obj = CalculatorHelper.narrow(ncRef.resolve_str("Calculator"));
+
+            Scanner sc = new Scanner(System.in);
+
+            while(true) {
+                System.out.println("\n1.Add");
+                System.out.println("2.Subtract");
+                System.out.println("3.Multiply");
+                System.out.println("4.Divide");
+                System.out.println("5.Exit");
+
+                System.out.print("Choice: ");
+                int ch = sc.nextInt();
+
+                if(ch==5)
+                    break;
+
+                System.out.print("Enter first number: ");
+                int a = sc.nextInt();
+
+                System.out.print("Enter second number: ");
+                int b = sc.nextInt();
+
+                switch(ch) {
+                    case 1:
+                        System.out.println("Result = "+obj.add(a,b));
+                        break;
+                    case 2:
+                        System.out.println("Result = "+obj.subtract(a,b));
+                        break;
+                    case 3:
+                        System.out.println("Result = "+obj.multiply(a,b));
+                        break;
+                    case 4:
+                        // NEW FIX: Check for zero here on the client side
+                        if (b == 0) {
+                            System.out.println("Result = Infinity (Divide by zero not possible)");
+                        } else {
+                            System.out.println("Result = "+obj.divide(a,b));
+                        }
+                        break;
+                    default:
+                        System.out.println("Invalid Choice");
+                }
+            }
+        } catch(Exception e) {
+            System.out.println(e);
+        }
+    }
+}
+
+************
+
+COMMANDS:
+
+idlj -fall Calculator.idl
+
+javac calculator_module\*.java server\*.java client\*.java
+
+terminal 1:
+orbd -ORBInitialPort 1050 -ORBInitialHost localhost
+
+terminal 2:
+java server.CalculatorServer -ORBInitialPort 1050 -ORBInitialHost localhost
+
+terminal 3:
+java client.CalculatorClient -ORBInitialPort 1050 -ORBInitialHost localhost
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#include<stdio.h>
+#include<stdlib.h>
+#include<omp.h>
+#include<time.h>
+
+int main()
+{
+    int N, threads;
+
+    printf("Enter array size: ");
+    scanf("%d", &N);
+
+    printf("Enter number of threads: ");
+    scanf("%d", &threads);
+
+    int arr[N];
+    int partial[threads];
+
+    srand(time(0));
+
+    // Generate random array
+    for(int i=0; i<N; i++)
+    {
+        arr[i] = rand() % 100;
+    }
+
+    // Display full array
+    printf("\nFull Array:\n");
+
+    for(int i=0; i<N; i++)
+    {
+        printf("%d ", arr[i]);
+    }
+
+    // ---------------- SEQUENTIAL ----------------
+
+    double start_seq = omp_get_wtime();
+
+    int seq_sum = 0;
+
+    for(int i=0; i<N; i++)
+    {
+        seq_sum += arr[i];
+    }
+
+    double end_seq = omp_get_wtime();
+
+    // Initialize partial sums
+    for(int i=0; i<threads; i++)
+    {
+        partial[i] = 0;
+    }
+
+    // ---------------- PARALLEL ----------------
+
+    double start_par = omp_get_wtime();
+
+    #pragma omp parallel num_threads(threads)
+    {
+        int tid = omp_get_thread_num();
+
+        for(int i=tid; i<N; i+=threads)
+        {
+            partial[tid] += arr[i];
+        }
+    }
+
+    double end_par = omp_get_wtime();
+
+    int total = 0;
+
+    // Thread-wise data
+    printf("\n\nThread Wise Data:\n");
+
+    for(int t=0; t<threads; t++)
+    {
+        printf("\nThread %d elements: ", t);
+
+        for(int i=t; i<N; i+=threads)
+        {
+            printf("%d ", arr[i]);
+        }
+
+        printf("\nPartial Sum = %d\n", partial[t]);
+
+        total += partial[t];
+    }
+
+    // ---------------- RESULTS ----------------
+
+    printf("\nSequential Sum = %d\n", seq_sum);
+
+    printf("Parallel Sum = %d\n", total);
+
+    printf("\nSequential Time = %f sec\n",
+           end_seq - start_seq);
+
+    printf("Parallel Time = %f sec\n",
+           end_par - start_par);
+
+    return 0;
+}
+
+
+COMMANDS:
+
+cd /d/"ds prac final"/asg3
+
+gcc -fopenmp final_code.c -o my_program
+
+./my_program
+
+
+
+
+
+
+
+
+client.py
+***********
+import socket
+import time
+import json
+
+SERVER_IP = "127.0.0.1"
+PORT = 5000
+
+
+def get_local_time():
+
+    return int(time.time() * 1000)
+
+
+def format_time(ms):
+
+    return time.strftime("%d-%m-%Y %H:%M:%S",
+                         time.localtime(ms / 1000))
+
+
+def main():
+
+    client_socket = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM
+    )
+
+    client_socket.connect((SERVER_IP, PORT))
+
+    print(f"\nConnected to {SERVER_IP}:{PORT}")
+
+    client_time = get_local_time()
+
+    print(f"Initial Client Time : {format_time(client_time)}")
+
+    while True:
+
+        response = json.loads(
+            client_socket.recv(1024).decode()
+        )
+
+        if response["operation"] == "time_req":
+
+            data = {
+                "client_time": client_time
+            }
+
+            client_socket.send(
+                json.dumps(data).encode()
+            )
+
+        elif response["operation"] == "time_adj":
+
+            adjustment = int(response["adjusted_time"])
+
+            print(f"\nAdjustment Received : {adjustment} ms")
+
+            client_time += adjustment
+
+            print(f"Adjusted Time : {format_time(client_time)}")
+
+            break
+
+    client_socket.close()
+
+
+if __name__ == "__main__":
+
+    main()
+=========================
+
+server.py
+**********
+import socket
+import time
+import json
+
+SERVER_IP = "127.0.0.1"
+PORT = 5000
+
+
+def get_local_time():
+
+    return int(time.time() * 1000)
+
+
+def format_time(ms):
+
+    return time.strftime("%d-%m-%Y %H:%M:%S",
+                         time.localtime(ms / 1000))
+
+
+def synchronize(clients, server_time):
+
+    client_times = []
+
+    for client_socket in clients:
+
+        request = {
+            "operation": "time_req"
+        }
+
+        client_socket.send(json.dumps(request).encode())
+
+        response = json.loads(
+            client_socket.recv(1024).decode()
+        )
+
+        client_time = int(response["client_time"])
+
+        client_times.append(client_time)
+
+        print(f"\nClient Time : {format_time(client_time)}")
+
+    avg_time = (
+        server_time + sum(client_times)
+    ) // (len(client_times) + 1)
+
+    print(f"\nSynchronized Time : {format_time(avg_time)}")
+
+    for i, client_socket in enumerate(clients):
+
+        adjustment = avg_time - client_times[i]
+
+        message = {
+            "operation": "time_adj",
+            "adjusted_time": adjustment
+        }
+
+        client_socket.send(json.dumps(message).encode())
+
+        print(f"Adjustment sent : {adjustment} ms")
+
+
+def main():
+
+    server_socket = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM
+    )
+
+    server_socket.bind((SERVER_IP, PORT))
+
+    server_socket.listen(5)
+
+    print(f"\nServer started at {SERVER_IP}:{PORT}")
+
+    server_time = get_local_time()
+
+    print(f"Server Time : {format_time(server_time)}")
+
+    clients = []
+
+    while True:
+
+        print("\n===== MENU =====")
+        print("1. Add Client")
+        print("2. Synchronize Clocks")
+        print("3. Exit")
+
+        ch = int(input("Enter choice : "))
+
+        if ch == 1:
+
+            print("\nWaiting for client connection...")
+
+            client_socket, address = server_socket.accept()
+
+            print(f"Connected with {address}")
+
+            clients.append(client_socket)
+
+        elif ch == 2:
+
+            if len(clients) == 0:
+
+                print("No clients connected")
+
+            else:
+
+                synchronize(clients, server_time)
+
+        elif ch == 3:
+
+            print("Closing server...")
+
+            break
+
+        else:
+
+            print("Invalid choice")
+
+    for client in clients:
+
+        client.close()
+
+    server_socket.close()
+
+
+if __name__ == "__main__":
+
+    main()
+
+COMMANDS:
+
+python client.py
+
+python server.py
+
+
+
+
+
+
+
+
+
+
+
+client.py
+************************
+import socket
+import time
+
+HOST = "localhost"
+PORT = 8080
+BUFFER = 1024
+
+# Create socket
+client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+# Connect to server
+client.connect((HOST, PORT))
+
+# Client name
+name = input("Enter Client Name: ")
+
+client.send(name.encode())
+
+print(f"{name} Connected")
+
+while True:
+
+    msg = client.recv(BUFFER).decode()
+
+    # TOKEN RECEIVED
+    if msg == "TOKEN":
+
+        print(f"\n{name} received TOKEN")
+
+        seconds = int(input("Enter processing time in seconds: "))
+
+        print("Processing...")
+
+        time.sleep(seconds)
+
+        result = f"{name} processed for {seconds} seconds"
+
+        client.send(result.encode())
+
+        print("TOKEN Released\n")
+
+    # CLOSE CONNECTION
+    elif msg == "CLOSE":
+
+        print("Server Closed")
+
+        break
+
+client.close()
+
+==============
+
+server.py
+**********
+
+import socket
+import threading
+import time
+
+HOST = "localhost"
+PORT = 8080
+TOKEN = "TOKEN"
+BUFFER = 1024
+
+clients = []
+
+# Create socket
+server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+# Bind
+server.bind((HOST, PORT))
+
+# Listen
+server.listen()
+
+print("Server Started...")
+print("Waiting for Clients...\n")
+
+
+# ACCEPT CLIENTS
+def accept_clients():
+
+    while True:
+
+        client, addr = server.accept()
+
+        name = client.recv(BUFFER).decode()
+
+        clients.append((client, name))
+
+        print(f"\n[CONNECTED] {name} joined the ring")
+
+        show_ring()
+
+
+# SHOW RING
+def show_ring():
+
+    print("\nCurrent Ring:")
+
+    for i, (_, name) in enumerate(clients):
+
+        print(f"{i+1}. {name}")
+
+    print()
+
+
+# START TOKEN RING
+def start_ring():
+
+    if len(clients) == 0:
+
+        print("No clients connected")
+
+        return
+
+    print("\nStarting Token Ring...\n")
+
+    index = 0
+
+    while True:
+
+        client, name = clients[index]
+
+        try:
+
+            print(f"\n[TOKEN] Token transferred to {name}")
+
+            client.send(TOKEN.encode())
+
+            response = client.recv(BUFFER).decode()
+
+            print(f"[DONE] {response}")
+
+        except:
+
+            print(f"{name} disconnected")
+
+            clients.pop(index)
+
+            if len(clients) == 0:
+                break
+
+            continue
+
+        index = (index + 1) % len(clients)
+
+        time.sleep(1)
+
+
+# THREAD FOR CLIENTS
+threading.Thread(target=accept_clients, daemon=True).start()
+
+
+# MENU
+while True:
+
+    print("\n========= MENU =========")
+    print("1. Show Ring")
+    print("2. Start Token Ring")
+    print("3. Exit")
+
+    choice = input("Enter choice: ")
+
+    if choice == "1":
+
+        show_ring()
+
+    elif choice == "2":
+
+        start_ring()
+
+    elif choice == "3":
+
+        for client, name in clients:
+
+            try:
+
+                client.send("CLOSE".encode())
+
+                client.close()
+
+            except:
+                pass
+
+        server.close()
+
+        print("Server Closed")
+
+        break
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+bully.py:
+***********
+
+# BULLY ALGORITHM
+
+n = 5
+state = [True] * n
+leader = n
+
+
+def show():
+
+    print("\n------ PROCESS STATUS ------")
+
+    for i in range(n):
+
+        status = "UP" if state[i] else "DOWN"
+
+        if i + 1 == leader and state[i]:
+
+            print(f"P{i+1} --> {status} [COORDINATOR]")
+
+        else:
+
+            print(f"P{i+1} --> {status}")
+
+
+def active():
+
+    print("\nActive Processes =", end=" ")
+
+    for i in range(n):
+
+        if state[i]:
+
+            print(f"P{i+1}", end=" ")
+
+    print(f"\nCoordinator = P{leader}")
+
+
+def election(pid):
+
+    global leader
+
+    print(f"\nP{pid} starts ELECTION")
+
+    leader = pid
+
+    for i in range(pid + 1, n + 1):
+
+        if state[i - 1]:
+
+            print(f"P{pid} --> ELECTION --> P{i}")
+
+            print(f"P{i} --> OK")
+
+            leader = i
+
+    print(f"\nP{leader} sends COORDINATOR message")
+
+    print(f"P{leader} becomes COORDINATOR")
+
+
+def up(pid):
+
+    if state[pid - 1]:
+
+        print(f"P{pid} already UP")
+
+    else:
+
+        state[pid - 1] = True
+
+        print(f"P{pid} is now UP")
+
+        election(pid)
+
+    active()
+
+
+def down(pid):
+
+    if not state[pid - 1]:
+
+        print(f"P{pid} already DOWN")
+
+    else:
+
+        state[pid - 1] = False
+
+        print(f"P{pid} is now DOWN")
+
+        if pid == leader:
+
+            print("\nCoordinator failed!")
+
+            for i in range(n):
+
+                if state[i]:
+
+                    election(i + 1)
+
+                    break
+
+    active()
+
+
+def message(pid):
+
+    if not state[pid - 1]:
+
+        print(f"P{pid} is DOWN")
+
+        return
+
+    print(f"\nP{pid} sends message to P{leader}")
+
+    if state[leader - 1]:
+
+        print(f"P{leader} replies OK")
+
+    else:
+
+        print("Coordinator not responding")
+
+        election(pid)
+
+
+# MAIN
+
+print("\n===== BULLY ALGORITHM =====")
+
+active()
+
+while True:
+
+    show()
+
+    print("\n========== MENU ==========")
+
+    print("1. UP a Process")
+    print("2. DOWN a Process")
+    print("3. Send Message to Coordinator")
+    print("4. Exit")
+
+    ch = int(input("\nEnter choice : "))
+
+    if ch == 1:
+
+        pid = int(input("Enter process id : "))
+        up(pid)
+
+    elif ch == 2:
+
+        pid = int(input("Enter process id : "))
+        down(pid)
+
+    elif ch == 3:
+
+        pid = int(input("Enter process id : "))
+        message(pid)
+
+    elif ch == 4:
+
+        print("\nExiting...")
+        break
+
+    else:
+
+        print("\nInvalid choice")
+
+
+
+///////////////////////////////////////////
+
+****ring.py
+***
+
+# RING ALGORITHM
+
+n = 5
+active = set(range(1, n + 1))
+coordinator = n
+
+
+def show():
+
+    global coordinator
+
+    print("\n------ PROCESS STATUS ------")
+
+    print("Active Processes =", end=" ")
+
+    for i in sorted(active):
+        print(f"P{i}", end=" ")
+
+    if coordinator:
+        print(f"\nCoordinator = P{coordinator}")
+    else:
+        print("\nNo Coordinator")
+
+
+def election(pid):
+
+    global coordinator
+
+    if pid not in active:
+        print(f"P{pid} is DOWN")
+        return
+
+    print(f"\nP{pid} starts ELECTION")
+
+    current = pid
+    highest = pid
+
+    nxt = (current % n) + 1
+
+    while nxt != pid:
+
+        if nxt in active:
+
+            print(f"P{current} --> P{nxt}")
+
+            highest = max(highest, nxt)
+
+            current = nxt
+
+        else:
+
+            print(f"P{nxt} is DOWN")
+
+        nxt = (nxt % n) + 1
+
+    coordinator = highest
+
+    print(f"\nP{highest} sends COORDINATOR message")
+    print(f"P{highest} becomes COORDINATOR")
+
+
+def up(pid):
+
+    global coordinator
+
+    if pid in active:
+        print(f"P{pid} already UP")
+
+    else:
+        active.add(pid)
+
+        print(f"P{pid} is now UP")
+
+        if pid > coordinator:
+            print("\nHigher process recovered!")
+            election(pid)
+
+    show()
+
+
+def down(pid):
+
+    global coordinator
+
+    if pid not in active:
+
+        print(f"P{pid} already DOWN")
+
+    else:
+
+        active.remove(pid)
+
+        print(f"P{pid} is now DOWN")
+
+        if pid == coordinator:
+
+            print("\nCoordinator failed!")
+
+            if active:
+                election(min(active))
+            else:
+                coordinator = None
+
+    show()
+
+
+# MAIN
+
+print("\n===== RING ALGORITHM =====")
+
+show()
+
+while True:
+
+    print("\n========== MENU ==========")
+
+    print("1. Start Election")
+    print("2. UP a Process")
+    print("3. DOWN a Process")
+    print("4. Exit")
+
+    ch = int(input("\nEnter choice : "))
+
+    if ch == 1:
+
+        pid = int(input("Enter process id : "))
+        election(pid)
+
+    elif ch == 2:
+
+        pid = int(input("Enter process id : "))
+        up(pid)
+
+    elif ch == 3:
+
+        pid = int(input("Enter process id : "))
+        down(pid)
+
+    elif ch == 4:
+
+        print("\nExiting...")
+        break
+
+    else:
+
+        print("\nInvalid choice")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+aSS7 
+
+
+<!DOCTYPE html>
+<html>
+<body>
+
+<h2>Calculator</h2>
+
+<form method="POST">
+
+    <input type="number" name="num1" placeholder="First Number" required><br><br>
+
+    <input type="number" name="num2" placeholder="Second Number" required><br><br>
+
+    <select name="operation">
+        <option value="add">Add</option>
+        <option value="subtract">Subtract</option>
+        <option value="multiply">Multiply</option>
+        <option value="divide">Divide</option>
+    </select><br><br>
+
+    <button type="submit">Calculate</button>
+
+</form>
+
+{% if result %}
+<h3>Result: {{ result }}</h3>
+{% endif %}
+
+</body>
+</html>
+
+
+from flask import Flask, request
+
+app = Flask(__name__)
+
+operations = {
+    "add": lambda a, b: a + b,
+    "subtract": lambda a, b: a - b,
+    "multiply": lambda a, b: a * b,
+    "divide": lambda a, b: "Error: Division by zero"
+    if b == 0 else a / b
+}
+
+
+@app.route("/<operation>", methods=["POST"])
+def calculate(operation):
+    data = request.get_json()
+
+    result = operations[operation](
+        data["num1"],
+        data["num2"]
+    )
+
+    return str(result)
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
+
+
+
+
+from flask import Flask, render_template, request
+import requests
+
+app = Flask(__name__)
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+    result = None
+    if request.method == "POST":
+        payload = {
+            "num1": float(request.form["num1"]),
+            "num2": float(request.form["num2"])
+        }
+        operation = request.form["operation"]
+        response = requests.post(
+            f"http://localhost:5000/{operation}",
+            json=payload
+        )
+        result = response.text
+    return render_template(
+        "index.html",
+        result=result
+    )
+if __name__ == "__main__":
+    app.run(debug=True, port=3000)
+
+
+
+
+
+
